@@ -21,6 +21,7 @@ const NAV_LINKS: Record<Role, NavLink[]> = {
     { to: '/matches', label: 'Partidos', testId: 'nav-matches' },
     { to: '/admin/teams', label: 'Equipos', testId: 'nav-teams' },
     { to: '/admin/venues', label: 'Sedes', testId: 'nav-venues' },
+    { to: '/admin/rejections', label: 'Rechazos pendientes', testId: 'nav-rejections' },
   ],
   DESIGNATOR: [
     { to: '/matches', label: 'Partidos', testId: 'nav-matches' },
@@ -29,6 +30,7 @@ const NAV_LINKS: Record<Role, NavLink[]> = {
   REFEREE: [
     { to: '/profile', label: 'Mi perfil', testId: 'nav-profile' },
     { to: '/availability', label: 'Mi disponibilidad', testId: 'nav-availability' },
+    { to: '/assignments', label: 'Mis designaciones', testId: 'nav-assignments' },
   ],
 };
 
