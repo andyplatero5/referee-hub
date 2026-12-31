@@ -59,6 +59,7 @@ model Category {
   level Int    @unique @db.SmallInt
 
   referees Referee[]
+  matches  Match[]
 
   @@map("categories")
 }
@@ -71,7 +72,9 @@ model Team {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  conflicts RefereeConflict[]
+  conflicts   RefereeConflict[]
+  homeMatches Match[]           @relation("HomeMatches")
+  awayMatches Match[]           @relation("AwayMatches")
 
   @@map("teams")
 }
@@ -107,4 +110,56 @@ model RefereeConflict {
   @@unique([refereeId, teamId])
   @@index([teamId])
   @@map("referee_conflicts")
+}
+
+enum MatchStatus {
+  SCHEDULED
+  ASSIGNED
+  CONFIRMED
+  IN_PROGRESS
+  SUSPENDED
+  FINISHED
+  REPORT_SUBMITTED
+}
+
+// La zona horaria (IANA) define "el día del partido" para disponibilidad y licencia (R1, R3).
+model Venue {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  city      String
+  timezone  String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  matches Match[]
+
+  @@unique([name, city])
+  @@map("venues")
+}
+
+model Match {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  homeTeamId       String      @map("home_team_id") @db.Uuid
+  awayTeamId       String      @map("away_team_id") @db.Uuid
+  venueId          String      @map("venue_id") @db.Uuid
+  categoryId       Int         @map("category_id") @db.SmallInt
+  kickoffAt        DateTime    @map("kickoff_at") @db.Timestamptz(6)
+  status           MatchStatus @default(SCHEDULED)
+  homeScore        Int?        @map("home_score") @db.SmallInt
+  awayScore        Int?        @map("away_score") @db.SmallInt
+  suspensionReason String?     @map("suspension_reason")
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  homeTeam Team     @relation("HomeMatches", fields: [homeTeamId], references: [id])
+  awayTeam Team     @relation("AwayMatches", fields: [awayTeamId], references: [id])
+  venue    Venue    @relation(fields: [venueId], references: [id])
+  category Category @relation(fields: [categoryId], references: [id])
+
+  @@index([kickoffAt])
+  @@index([status, kickoffAt])
+  @@index([categoryId])
+  @@index([homeTeamId])
+  @@index([awayTeamId])
+  @@map("matches")
 }

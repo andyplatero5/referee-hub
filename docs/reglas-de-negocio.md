@@ -136,6 +136,10 @@ SCHEDULED → ASSIGNED → CONFIRMED → IN_PROGRESS → FINISHED → REPORT_SUB
 
 Retrocesos permitidos: `CONFIRMED → ASSIGNED` (rechazo o retiro de un árbitro), `ASSIGNED → SCHEDULED` (se retiran todas las designaciones), `REPORT_SUBMITTED → FINISHED` (solo reapertura de informe por admin, R10).
 
+**Ventana de inicio:** `start` solo se admite desde **30 minutos antes** del `kickoff_at` (`MATCH_TOO_EARLY` antes de eso). Un partido no se puede crear ni mover a una fecha pasada (`MATCH_IN_PAST`).
+
+**Cada acción declara desde qué estados es válida**, además de que la transición exista: `start` solo desde `CONFIRMED`, `resume` solo desde `SUSPENDED`, `finish` desde `IN_PROGRESS` o `SUSPENDED`. El estado final se escribe con una comprobación atómica del estado esperado, así dos peticiones simultáneas no se pisan.
+
 **Quién ejecuta las transiciones manuales:** `start`, `suspend`, `resume` y `finish` las hacen el **designador o el administrador**. `feature/live-scores` (opcional, al final) podrá dispararlas desde una API externa sin cambiar estas reglas.
 
 | Tipo | Caso | Resultado |
@@ -149,7 +153,14 @@ Retrocesos permitidos: `CONFIRMED → ASSIGNED` (rechazo o retiro de un árbitro
 | ❌ Negativo | Cualquier cambio sobre `REPORT_SUBMITTED` salvo reapertura | 409 |
 | Borde | Misma transición dos veces (idempotencia) | 409 en la segunda |
 | Borde | Designar un árbitro cuando el partido ya está `IN_PROGRESS` o más | 409 |
-| Borde | Pasar a `IN_PROGRESS` antes de la hora del kickoff | ⚠️ Pendiente: ¿se permite? |
+| ✅ Positivo | Iniciar con 29 minutos de anticipación | 200 |
+| ❌ Negativo | Iniciar con 31 minutos de anticipación | 422 `MATCH_TOO_EARLY` |
+| Borde | Iniciar con **exactamente** 30 minutos de anticipación | Permitido (límite inclusivo) |
+| ❌ Negativo | `resume` sobre un partido `CONFIRMED` (saltarse el inicio y su ventana) | 409 |
+| ❌ Negativo | `start` sobre un partido `SUSPENDED` (eso es reanudar) | 409 |
+| ❌ Negativo | `finish` sobre un partido `REPORT_SUBMITTED` (reabrir es del administrador, R10) | 409 |
+| Borde | Dos `finish` simultáneos sobre el mismo partido | Uno gana (200) y el otro recibe 409 |
+| ❌ Negativo | Crear o mover un partido a una fecha pasada | 422 `MATCH_IN_PAST` |
 
 ## R8. Aceptar o rechazar una designación
 

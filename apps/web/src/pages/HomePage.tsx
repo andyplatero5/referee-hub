@@ -18,9 +18,14 @@ const NAV_LINKS: Record<Role, NavLink[]> = {
   ADMIN: [
     { to: '/admin/users', label: 'Usuarios', testId: 'nav-users' },
     { to: '/referees', label: 'Árbitros', testId: 'nav-referees' },
+    { to: '/matches', label: 'Partidos', testId: 'nav-matches' },
     { to: '/admin/teams', label: 'Equipos', testId: 'nav-teams' },
+    { to: '/admin/venues', label: 'Sedes', testId: 'nav-venues' },
   ],
-  DESIGNATOR: [{ to: '/referees', label: 'Árbitros', testId: 'nav-referees' }],
+  DESIGNATOR: [
+    { to: '/matches', label: 'Partidos', testId: 'nav-matches' },
+    { to: '/referees', label: 'Árbitros', testId: 'nav-referees' },
+  ],
   REFEREE: [{ to: '/profile', label: 'Mi perfil', testId: 'nav-profile' }],
 };
 
