@@ -43,7 +43,23 @@ Debe existir un registro de disponibilidad del árbitro para la fecha del partid
 | ❌ Negativo | Registro con `is_available = false` | 422 |
 | Borde | Partido a las 23:30 hora local, que es el día siguiente en UTC | Se evalúa con el día **local de la sede** |
 | Borde | Árbitro "disponible por la mañana" y partido a las 16:00 | No existe la franja: la disponibilidad es **por día completo** |
-| Borde | El árbitro quita su disponibilidad **después** de ser designado | La designación existente no se cancela; se notifica al designador |
+| Borde | El árbitro quita su disponibilidad **después** de ser designado | La designación existente no se cancela; se notifica al designador (se implementa con `feature/assignments`) |
+
+**Cómo se declara la disponibilidad** (`feature/availability`, detalle en `docs/api.md`):
+
+| Tipo | Caso | Resultado |
+|---|---|---|
+| ✅ Positivo | Marcar disponible un día entre hoy y hoy + 90 días | 201 (nuevo) o 200 (actualiza) |
+| ✅ Positivo | Repetir la misma petición | 200, sin duplicar (`UNIQUE (referee_id, date)`) |
+| ❌ Negativo | Fecha anterior a hoy (UTC) | 422 `AVAILABILITY_DATE_IN_PAST` |
+| ❌ Negativo | Fecha a más de 90 días | 422 `AVAILABILITY_DATE_TOO_FAR` |
+| ❌ Negativo | Designador o administrador intenta escribir | 403 |
+| ❌ Negativo | Árbitro escribe o lee la disponibilidad de otro | 404 `REFEREE_NOT_FOUND` |
+| ❌ Negativo | Fecha inexistente (`2027-02-30`) | 400 |
+| Borde | Hoy y hoy + 90 días | Válidos (límites incluidos) |
+| Borde | Mañana en El Salvador a las 6 p. m. ya es hoy+1 en UTC | Se usa la fecha UTC; el día local puede rechazarse como pasado (límite conocido) |
+| Borde | Borrar un día sin registro | 404 `AVAILABILITY_NOT_FOUND` |
+| Borde | Borrar o cambiar un día pasado | 422: el historial no se modifica |
 
 ## R2. Sin traslapes: mínimo 3 h entre partidos
 
