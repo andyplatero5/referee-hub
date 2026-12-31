@@ -27,8 +27,9 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  refreshTokens RefreshToken[]
-  referee       Referee?
+  refreshTokens   RefreshToken[]
+  referee         Referee?
+  assignmentsMade Assignment[]   @relation("AssignedBy")
 
   @@index([role, isActive])
   @@map("users")
@@ -93,6 +94,7 @@ model Referee {
   category     Category          @relation(fields: [categoryId], references: [id])
   conflicts    RefereeConflict[]
   availability Availability[]
+  assignments  Assignment[]
 
   @@index([categoryId])
   @@map("referees")
@@ -168,10 +170,11 @@ model Match {
   createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  homeTeam Team     @relation("HomeMatches", fields: [homeTeamId], references: [id])
-  awayTeam Team     @relation("AwayMatches", fields: [awayTeamId], references: [id])
-  venue    Venue    @relation(fields: [venueId], references: [id])
-  category Category @relation(fields: [categoryId], references: [id])
+  homeTeam    Team         @relation("HomeMatches", fields: [homeTeamId], references: [id])
+  awayTeam    Team         @relation("AwayMatches", fields: [awayTeamId], references: [id])
+  venue       Venue        @relation(fields: [venueId], references: [id])
+  category    Category     @relation(fields: [categoryId], references: [id])
+  assignments Assignment[]
 
   @@index([kickoffAt])
   @@index([status, kickoffAt])
@@ -179,4 +182,56 @@ model Match {
   @@index([homeTeamId])
   @@index([awayTeamId])
   @@map("matches")
+}
+
+enum AssignmentRole {
+  CENTER
+  ASSISTANT_1
+  ASSISTANT_2
+  FOURTH
+}
+
+enum AssignmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTION_REQUESTED
+  REJECTED
+  CANCELLED
+}
+
+enum RejectionReason {
+  ILLNESS
+  INJURY
+  PERSONAL
+  WORK
+  TRAVEL
+  OTHER
+}
+
+// Designación de un árbitro a un rol de un partido (R1–R8). Los índices únicos parciales y los
+// CHECK van como SQL en la migración: solo cuentan las designaciones activas
+// (PENDING, ACCEPTED, REJECTION_REQUESTED), para que un rol liberado se pueda reasignar.
+model Assignment {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matchId             String            @map("match_id") @db.Uuid
+  refereeId           String            @map("referee_id") @db.Uuid
+  role                AssignmentRole
+  status              AssignmentStatus  @default(PENDING)
+  rejectionReasonCode RejectionReason?  @map("rejection_reason_code")
+  rejectionComment    String?           @map("rejection_comment")
+  // Estado al que vuelve si el administrador deniega un rechazo tardío.
+  previousStatus      AssignmentStatus? @map("previous_status")
+  decisionComment     String?           @map("decision_comment")
+  assignedBy          String            @map("assigned_by") @db.Uuid
+  respondedAt         DateTime?         @map("responded_at") @db.Timestamptz(6)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  match    Match   @relation(fields: [matchId], references: [id], onDelete: Restrict)
+  referee  Referee @relation(fields: [refereeId], references: [id])
+  assigner User    @relation("AssignedBy", fields: [assignedBy], references: [id])
+
+  @@index([refereeId, status])
+  @@index([matchId])
+  @@map("assignments")
 }
