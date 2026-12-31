@@ -33,6 +33,20 @@ export interface RefereeConflict {
   reason: string;
 }
 
+/** Un día declarado por el árbitro. Un día sin registro equivale a no disponible. */
+export interface AvailabilityDay {
+  date: string;
+  isAvailable: boolean;
+  note: string | null;
+  updatedAt: string;
+}
+
+export interface AvailabilityList {
+  data: AvailabilityDay[];
+  /** Ventana en la que hoy se puede escribir; la calcula el servidor. */
+  meta: { writableFrom: string; writableTo: string };
+}
+
 export interface Paged<T> {
   data: T[];
   meta: { page: number; pageSize: number; total: number; totalPages: number };
