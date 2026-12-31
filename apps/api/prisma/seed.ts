@@ -1,5 +1,12 @@
 import 'dotenv/config';
-import { PrismaClient, type MatchStatus, type Role } from '@prisma/client';
+import {
+  PrismaClient,
+  type AssignmentRole,
+  type AssignmentStatus,
+  type MatchStatus,
+  type RejectionReason,
+  type Role,
+} from '@prisma/client';
 import * as argon2 from 'argon2';
 
 // Seed reproducible: IDs, correos y datos fijos; idempotente (se puede correr varias veces).
@@ -89,7 +96,8 @@ const VENUES = [
 
 // Partidos en cada estado. `minutes` es relativo al momento en que corre el seed (vuelve a
 // correrlo para refrescar las fechas). home/away/venue son los números de equipos y sedes de arriba.
-// Los CONFIRMED todavía no tienen terna: las designaciones llegan con feature/assignments.
+// Las ternas de cada partido están en ASSIGNMENTS. Los partidos en curso (8 y 9) quedan sin terna
+// hasta que feature/reports necesite una.
 interface SeedMatch {
   n: number;
   home: number;
@@ -143,6 +151,74 @@ const MATCHES: SeedMatch[] = [
     minutes: -50 * H,
     score: [0, 0],
   },
+  // ASSIGNED: terna incompleta, con una designación pendiente (no se puede confirmar).
+  { n: 12, home: 4, away: 7, venue: 2, category: 1, status: 'ASSIGNED', minutes: 98 * H },
+  // ASSIGNED: los 4 roles cubiertos, falta que arbitro11 acepte (después se puede confirmar).
+  { n: 13, home: 2, away: 8, venue: 1, category: 2, status: 'ASSIGNED', minutes: 120 * H },
+  // ASSIGNED con un rechazo tardío (faltan menos de 24 h) por resolver por un administrador.
+  { n: 14, home: 6, away: 4, venue: 1, category: 2, status: 'ASSIGNED', minutes: 10 * H },
+  // ASSIGNED: arbitro1 tiene una designación pendiente; arbitro11 ya rechazó este partido.
+  { n: 15, home: 1, away: 6, venue: 3, category: 3, status: 'ASSIGNED', minutes: 150 * H },
+];
+
+// Designaciones. Los partidos CONFIRMED y los finalizados tienen la terna completa y aceptada;
+// los ASSIGNED dejan casos abiertos para probar. Se insertan directamente (no pasan por las
+// reglas), pero respetan categoría, licencia, conflictos y la separación de 3 h entre partidos.
+interface SeedAssignment {
+  match: number;
+  referee: number;
+  role: AssignmentRole;
+  status: AssignmentStatus;
+  reason?: RejectionReason;
+  comment?: string;
+  previous?: 'PENDING' | 'ACCEPTED';
+}
+const crew = (
+  match: number,
+  refs: [number, number, number, number],
+  status: AssignmentStatus = 'ACCEPTED',
+): SeedAssignment[] =>
+  (['CENTER', 'ASSISTANT_1', 'ASSISTANT_2', 'FOURTH'] as const).map((role, i) => ({
+    match,
+    referee: refs[i] as number,
+    role,
+    status,
+  }));
+const ASSIGNMENTS: SeedAssignment[] = [
+  ...crew(6, [1, 2, 4, 7]),
+  ...crew(7, [6, 9, 12, 8]),
+  ...crew(10, [4, 1, 7, 11]),
+  ...crew(11, [6, 9, 12, 11]),
+  { match: 12, referee: 6, role: 'CENTER', status: 'ACCEPTED' },
+  { match: 12, referee: 9, role: 'ASSISTANT_1', status: 'PENDING' },
+  { match: 12, referee: 12, role: 'ASSISTANT_2', status: 'ACCEPTED' },
+  { match: 13, referee: 2, role: 'CENTER', status: 'ACCEPTED' },
+  { match: 13, referee: 4, role: 'ASSISTANT_1', status: 'ACCEPTED' },
+  { match: 13, referee: 7, role: 'ASSISTANT_2', status: 'ACCEPTED' },
+  { match: 13, referee: 11, role: 'FOURTH', status: 'PENDING' },
+  {
+    match: 14,
+    referee: 4,
+    role: 'CENTER',
+    status: 'REJECTION_REQUESTED',
+    reason: 'ILLNESS',
+    comment: 'Tengo gripe con fiebre y no puedo viajar.',
+    previous: 'ACCEPTED',
+  },
+  { match: 14, referee: 7, role: 'ASSISTANT_1', status: 'ACCEPTED' },
+  { match: 14, referee: 11, role: 'ASSISTANT_2', status: 'ACCEPTED' },
+  { match: 14, referee: 2, role: 'FOURTH', status: 'PENDING' },
+  { match: 15, referee: 1, role: 'CENTER', status: 'PENDING' },
+  { match: 15, referee: 7, role: 'ASSISTANT_1', status: 'PENDING' },
+  {
+    match: 15,
+    referee: 11,
+    role: 'ASSISTANT_2',
+    status: 'REJECTED',
+    reason: 'TRAVEL',
+    comment: 'Estaré de viaje por trabajo ese fin de semana.',
+  },
+  { match: 15, referee: 4, role: 'FOURTH', status: 'CANCELLED' },
 ];
 
 // Disponibilidad por día completo, en días relativos a la fecha base (0 = hoy, negativo = historial).
@@ -279,10 +355,30 @@ async function main(): Promise<void> {
       });
     }
 
+    // Las designaciones de los partidos del seed se recrean siempre: así vuelven a su estado
+    // inicial aunque las pruebas las hayan cambiado.
+    const seedMatchIds = MATCHES.map((match) => uuid('4', match.n));
+    await prisma.assignment.deleteMany({ where: { matchId: { in: seedMatchIds } } });
+    const respondedAt = new Date(nowMs - 60 * 60 * 1000);
+    await prisma.assignment.createMany({
+      data: ASSIGNMENTS.map((item, index) => ({
+        id: uuid('6', index + 1),
+        matchId: uuid('4', item.match),
+        refereeId: uuid('3', item.referee),
+        role: item.role,
+        status: item.status,
+        rejectionReasonCode: item.reason ?? null,
+        rejectionComment: item.comment ?? null,
+        previousStatus: item.previous ?? null,
+        assignedBy: STAFF[1]?.id as string,
+        respondedAt: item.status === 'PENDING' ? null : respondedAt,
+      })),
+    });
+
     console.log(
       `Seed listo: ${STAFF.length + refereeUsers.length} usuarios, ${TEAMS.length} equipos, ` +
         `${VENUES.length} sedes, ${MATCHES.length} partidos, ${REFEREES.length} árbitros, ` +
-        `${CONFLICTS.length} conflictos, ${AVAILABILITY.length} días de disponibilidad (fecha base ${base.toISOString().slice(0, 10)}).`,
+        `${CONFLICTS.length} conflictos, ${AVAILABILITY.length} días de disponibilidad, ${ASSIGNMENTS.length} designaciones (fecha base ${base.toISOString().slice(0, 10)}).`,
     );
   } finally {
     await prisma.$disconnect();
