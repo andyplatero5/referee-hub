@@ -149,12 +149,12 @@ Códigos propios: `REFEREE_NOT_FOUND` y `REFEREE_PROFILE_NOT_FOUND` (404), `CATE
 
 | Método | Ruta | Descripción | Códigos |
 |---|---|---|---|
-| GET | `/matches` | Lista (A, D). Filtros: `status`, `categoryId`, `teamId` (local o visitante), `venueId`, `from` (incluido), `to` (excluido), `sort=kickoffAt:asc\|desc`. El filtro `refereeId` y la vista del árbitro llegan con `feature/assignments` | 200, 400, 403 |
+| GET | `/matches` | Lista (A, D). Filtros: `status`, `categoryId`, `teamId` (local o visitante), `venueId`, `from` (incluido), `to` (excluido), `sort=kickoffAt:asc\|desc`. Los árbitros no listan partidos: ven los suyos a través de `GET /assignments` | 200, 400, 403 |
 | POST | `/matches` | Crea (A, D). Estado `SCHEDULED`. `kickoffAt` debe ser futuro | 201, 400, 403, 404, 422 |
-| GET | `/matches/:id` | Detalle (A, D). La terna se añade con `feature/assignments` | 200, 400, 403, 404 |
-| PATCH | `/matches/:id` | Edita fecha, sede, categoría o equipos (A, D; solo `SCHEDULED`/`ASSIGNED`) | 200, 400, 403, 404, 409 `MATCH_NOT_EDITABLE`, 422 |
-| DELETE | `/matches/:id` | Solo `SCHEDULED` (solo A) | 204, 403, 404, 409 `MATCH_NOT_DELETABLE` |
-| POST | `/matches/:id/confirm` | `ASSIGNED → CONFIRMED` (R6) | 200, 404, 409, 422 |
+| GET | `/matches/:id` | Detalle (A, D). La terna se consulta en `GET /matches/:id/assignments` | 200, 400, 403, 404 |
+| PATCH | `/matches/:id` | Edita fecha, sede, categoría o equipos (A, D; solo `SCHEDULED`/`ASSIGNED`). Con terna asignada se revalida entera (R1–R5) y, si algo falla, no cambia nada | 200, 400, 403, 404, 409 `MATCH_NOT_EDITABLE` o `ASSIGNMENT_OVERLAP`, 422 (incluye los códigos de R1, R3, R4 y R5) |
+| DELETE | `/matches/:id` | Solo `SCHEDULED` y sin ninguna designación registrada (solo A) | 204, 403, 404, 409 `MATCH_NOT_DELETABLE` |
+| POST | `/matches/:id/confirm` | Ver [Assignments](#assignments): `ASSIGNED → CONFIRMED` (R6) | 200, 403, 404, 409, 422 |
 | POST | `/matches/:id/start` | `CONFIRMED → IN_PROGRESS`, desde 30 minutos antes del inicio | 200, 403, 404, 409, 422 `MATCH_TOO_EARLY` |
 | POST | `/matches/:id/suspend` | `IN_PROGRESS → SUSPENDED` `{ reason }` (≥ 10 caracteres) | 200, 400, 403, 404, 409 |
 | POST | `/matches/:id/resume` | `SUSPENDED → IN_PROGRESS` (el motivo de la suspensión se limpia) | 200, 403, 404, 409 |
@@ -168,7 +168,7 @@ Códigos propios: `REFEREE_NOT_FOUND` y `REFEREE_PROFILE_NOT_FOUND` (404), `CATE
 
 `kickoffAt` es un instante ISO 8601 **con zona** (`Z` o desfase, p. ej. `+02:00`); la API lo guarda y devuelve en UTC. Sin zona responde 400. La interfaz muestra la hora en la zona horaria de la **sede**.
 
-**Respuesta de un partido:** `homeTeam`, `awayTeam`, `venue { id, name, city, timezone }`, `category`, `kickoffAt`, `status`, `homeScore`, `awayScore`, `suspensionReason` y **`allowedActions`**. Ese arreglo lo calcula el servidor según el estado y el rol (`edit`, `delete`, `start`, `suspend`, `resume`, `finish`) y es lo que la interfaz usa para mostrar botones, así no duplica la máquina de estados. El servidor valida igualmente cada acción.
+**Respuesta de un partido:** `homeTeam`, `awayTeam`, `venue { id, name, city, timezone }`, `category`, `kickoffAt`, `status`, `homeScore`, `awayScore`, `suspensionReason` y **`allowedActions`**. Ese arreglo lo calcula el servidor según el estado y el rol (`edit`, `assign`, `delete`, `confirm`, `start`, `suspend`, `resume`, `finish`; `assign` indica que se puede designar y lleva a la pantalla de la terna, no a un endpoint) y es lo que la interfaz usa para mostrar botones, así no duplica la máquina de estados. El servidor valida igualmente cada acción.
 
 | Código | HTTP | Cuándo |
 |---|---|---|
@@ -226,14 +226,18 @@ Disponibilidad **por día completo** (sin franjas): un registro por árbitro y f
 
 | Método | Ruta | Descripción | Códigos |
 |---|---|---|---|
-| GET | `/matches/:id/assignments` | Terna del partido | 200 |
-| POST | `/matches/:id/assignments` | Designa `{ refereeId, role }` | 201, 400, 403, 404, **409**, **422** |
-| DELETE | `/assignments/:id` | Retira (pasa a `CANCELLED`) | 204, 404, 409 |
-| GET | `/assignments` | Mis designaciones (R) o todas (A, D). Filtros: `status`, `refereeId`, `from`, `to` | 200 |
-| POST | `/assignments/:id/accept` | El árbitro acepta | 200, 403, 409 |
-| POST | `/assignments/:id/reject` | `{ reasonCode, comment }` (comentario ≥ 10 caracteres). Vale desde `PENDING` o `ACCEPTED`. Con ≥ 24 h de anticipación → `REJECTED`; con < 24 h → `REJECTION_REQUESTED` | 200, 403, 404, 409, 422 |
-| POST | `/assignments/:id/rejection/approve` | Solo ADMIN: `REJECTION_REQUESTED → REJECTED` | 200, 403, 409 |
-| POST | `/assignments/:id/rejection/deny` | Solo ADMIN: vuelve a `PENDING` o `ACCEPTED`. `{ comment }` (≥ 10 caracteres) | 200, 403, 409, 422 |
+| GET | `/matches/:id/assignments` | Todas las designaciones del partido, con el árbitro y `allowedActions` (A, D). Un árbitro solo la ve si tiene una designación en ese partido; si no, 404 | 200, 400, 404 |
+| GET | `/matches/:id/eligible-referees` | (A, D) Todos los árbitros con `eligible` y la lista de `violations` (`code`, `message`). Mismas reglas que al designar (HU-023) | 200, 400, 403, 404 |
+| POST | `/matches/:id/assignments` | Designa `{ refereeId, role }` (A, D) | 201, 400, 403, 404, **409**, **422** |
+| POST | `/matches/:id/confirm` | `ASSIGNED → CONFIRMED` (A, D). Exige los 4 roles aceptados (R6) | 200, 400, 403, 404, 409, 422 `CREW_INCOMPLETE` |
+| DELETE | `/assignments/:id` | Retira una designación activa (A, D); pasa a `CANCELLED` | 204, 400, 403, 404, 409 |
+| GET | `/assignments` | Mis designaciones (R) o todas (A, D). Filtros: `status`, `refereeId`, `matchId`, `from`, `to` (rango de `kickoffAt`, `to` excluido), `sort=kickoffAt:asc\|desc`, paginado. Un árbitro que pide el `refereeId` de otro recibe 404 `REFEREE_NOT_FOUND` | 200, 400, 404 |
+| POST | `/assignments/:id/accept` | Solo el árbitro designado (R). Desde `PENDING` | 200, 403, 404, 409 |
+| POST | `/assignments/:id/reject` | Solo el árbitro designado (R). `{ reasonCode, comment }`; el comentario, recortado, ≥ 10 caracteres. Vale desde `PENDING` o `ACCEPTED`. Con ≥ 24 h de anticipación → `REJECTED`; con < 24 h → `REJECTION_REQUESTED` | 200, 400, 403, 404, 409, 422 `REJECTION_REASON_REQUIRED` |
+| POST | `/assignments/:id/rejection/approve` | Solo ADMIN: `REJECTION_REQUESTED → REJECTED` | 200, 403, 404, 409 |
+| POST | `/assignments/:id/rejection/deny` | Solo ADMIN: vuelve a `PENDING` o `ACCEPTED`. `{ comment }` (≥ 10 caracteres) | 200, 400, 403, 404, 409, 422 `DENIAL_COMMENT_REQUIRED` |
+
+Un árbitro que responde la designación de **otro** recibe 403 (R8); una designación que no existe, 404 `ASSIGNMENT_NOT_FOUND`. Los códigos de motivo son `ILLNESS`, `INJURY`, `PERSONAL`, `WORK`, `TRAVEL` y `OTHER`; uno fuera de la lista da 400 `VALIDATION_ERROR`. La respuesta de una designación incluye `id`, `role`, `status`, `referee`, `match` (resumen), `rejectionReasonCode`, `rejectionComment`, `decisionComment`, `respondedAt` y `allowedActions` (qué botones puede mostrar cada rol; el servidor valida igual).
 
 ```json
 // POST /matches/:id/assignments
@@ -245,7 +249,18 @@ Disponibilidad **por día completo** (sin franjas): un registro por árbitro y f
 { "error": { "code": "ASSIGNMENT_OVERLAP", "message": "…", "details": [{ "conflictingMatchId": "…" }], "requestId": "…" } }
 ```
 
-Códigos de error posibles al designar: `MATCH_NOT_FOUND`, `REFEREE_NOT_FOUND` (404) · `ROLE_ALREADY_TAKEN`, `REFEREE_ALREADY_IN_MATCH`, `ASSIGNMENT_OVERLAP`, `INVALID_STATE_TRANSITION` (409) · `LICENSE_EXPIRED`, `CATEGORY_TOO_LOW`, `CONFLICT_OF_INTEREST`, `REFEREE_NOT_AVAILABLE` (422).
+Códigos de error posibles al designar: `MATCH_NOT_FOUND`, `REFEREE_NOT_FOUND` (404) · `ROLE_ALREADY_TAKEN`, `REFEREE_ALREADY_IN_MATCH`, `REFEREE_ALREADY_REJECTED`, `ASSIGNMENT_OVERLAP`, `INVALID_STATE_TRANSITION`, `CONCURRENT_MODIFICATION` (409) · `LICENSE_EXPIRED`, `CATEGORY_TOO_LOW`, `CONFLICT_OF_INTEREST`, `REFEREE_NOT_AVAILABLE` (422). Se evalúan en el orden de `reglas-de-negocio.md` y se devuelve el primero.
+
+```json
+// GET /matches/:id/eligible-referees
+{ "data": [
+  { "referee": { "id": "…", "fullName": "…", "category": { "id": 2, "name": "Regional", "level": 2 }, "licenseExpiresOn": "2027-06-30" },
+    "eligible": false,
+    "violations": [{ "code": "REFEREE_NOT_AVAILABLE", "message": "…" }] }
+] }
+```
+
+> Las **notificaciones** que los docs asocian a estas acciones (HU-014, HU-015, HU-022, HU-024, HU-036) llegan con `feature/notifications`; esta rama no las genera. El registro de **auditoría** (`audit_log`) llega con `feature/reports`.
 
 ## Reports
 

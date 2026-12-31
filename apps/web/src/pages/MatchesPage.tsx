@@ -1,25 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { apiDelete, apiPatch, apiPost, errorMessage } from '../api/client';
-import type { Category, Match, MatchStatus, Paged, Team, Venue } from '../api/types';
+import type { Category, Match, Paged, Team, Venue } from '../api/types';
 import { useApiData } from '../api/useApiData';
+import { MATCH_STATUS_LABELS } from '../lib/assignments';
 import { formatInZone, utcIsoToZonedLocal, zonedLocalToUtcIso } from '../lib/time';
 
 const field = 'w-full rounded border border-gray-300 px-3 py-2';
 
-const STATUS_LABELS: Record<MatchStatus, string> = {
-  SCHEDULED: 'Programado',
-  ASSIGNED: 'Designado',
-  CONFIRMED: 'Confirmado',
-  IN_PROGRESS: 'En juego',
-  SUSPENDED: 'Suspendido',
-  FINISHED: 'Finalizado',
-  REPORT_SUBMITTED: 'Informe enviado',
-};
+const STATUS_LABELS = MATCH_STATUS_LABELS;
 
 const ACTION_LABELS: Record<string, string> = {
   edit: 'Editar',
   delete: 'Eliminar',
+  confirm: 'Confirmar',
   start: 'Iniciar',
   suspend: 'Suspender',
   resume: 'Reanudar',
@@ -537,17 +531,26 @@ export function MatchesPage() {
               </td>
               <td>{match.homeScore === null ? '—' : `${match.homeScore} - ${match.awayScore}`}</td>
               <td className="space-x-1">
-                {match.allowedActions.map((action) => (
-                  <button
-                    key={action}
-                    type="button"
-                    onClick={() => runAction(match, action)}
-                    data-testid={`match-${action}-${match.id}`}
-                    className="rounded border border-gray-300 px-2 py-1"
-                  >
-                    {ACTION_LABELS[action] ?? action}
-                  </button>
-                ))}
+                <Link
+                  to={`/matches/${match.id}/assignments`}
+                  data-testid={`match-crew-${match.id}`}
+                  className="mr-1 inline-block rounded border border-gray-300 px-2 py-1 text-green-700 underline"
+                >
+                  {match.allowedActions.includes('assign') ? 'Designar' : 'Ver terna'}
+                </Link>
+                {match.allowedActions
+                  .filter((action) => action !== 'assign')
+                  .map((action) => (
+                    <button
+                      key={action}
+                      type="button"
+                      onClick={() => runAction(match, action)}
+                      data-testid={`match-${action}-${match.id}`}
+                      className="rounded border border-gray-300 px-2 py-1"
+                    >
+                      {ACTION_LABELS[action] ?? action}
+                    </button>
+                  ))}
               </td>
             </tr>
           ))}

@@ -82,3 +82,45 @@ export interface Match {
   /** Qué puede hacer este usuario ahora con el partido; lo calcula el servidor. */
   allowedActions: string[];
 }
+
+export type AssignmentRole = 'CENTER' | 'ASSISTANT_1' | 'ASSISTANT_2' | 'FOURTH';
+
+export type AssignmentStatus =
+  'PENDING' | 'ACCEPTED' | 'REJECTION_REQUESTED' | 'REJECTED' | 'CANCELLED';
+
+export type RejectionReason = 'ILLNESS' | 'INJURY' | 'PERSONAL' | 'WORK' | 'TRAVEL' | 'OTHER';
+
+export interface RefereeSummary {
+  id: string;
+  fullName: string;
+  category: Category;
+  licenseExpiresOn: string;
+}
+
+export interface Assignment {
+  id: string;
+  role: AssignmentRole;
+  status: AssignmentStatus;
+  referee: RefereeSummary;
+  match: {
+    id: string;
+    kickoffAt: string;
+    status: MatchStatus;
+    venue: Venue;
+    homeTeam: { id: string; name: string };
+    awayTeam: { id: string; name: string };
+    category: Category;
+  };
+  rejectionReasonCode: RejectionReason | null;
+  rejectionComment: string | null;
+  decisionComment: string | null;
+  respondedAt: string | null;
+  /** Qué botones puede mostrar quien consulta; lo calcula el servidor. */
+  allowedActions: string[];
+}
+
+export interface EligibleReferee {
+  referee: RefereeSummary;
+  eligible: boolean;
+  violations: { code: string; message: string }[];
+}

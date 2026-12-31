@@ -8,6 +8,7 @@ import {
   availableMatchActions,
   matchActionTarget,
 } from '../../common/state-machine/match.state-machine';
+import { AssignmentsService, DESIGNABLE_MATCH_STATUSES } from '../assignments/assignments.service';
 import { CategoriesRepository } from '../categories/categories.repository';
 import { TeamsRepository } from '../teams/teams.repository';
 import { VenuesRepository } from '../venues/venues.repository';
@@ -25,6 +26,16 @@ export const START_WINDOW_MS = 30 * 60 * 1000;
 
 /** Solo se editan la fecha, la sede, la categoría y los equipos mientras no empieza el trámite. */
 const EDITABLE_STATUSES: readonly MatchStatus[] = ['SCHEDULED', 'ASSIGNED'];
+
+/** Cambios que pueden hacer que una designación existente deje de cumplir R1–R5. */
+const touchesCrewRules = (changes: UpdateMatchInput): boolean =>
+  Boolean(
+    changes.kickoffAt ||
+    changes.venueId ||
+    changes.categoryId ||
+    changes.homeTeamId ||
+    changes.awayTeamId,
+  );
 
 const matchNotFound = () => notFound('MATCH_NOT_FOUND', 'El partido no existe.');
 const unprocessable = (code: string, message: string) =>
@@ -58,9 +69,9 @@ const toDto = (match: MatchWithRelations, actor: AuthUser) => ({
 function allowedActions(status: MatchStatus, actor: AuthUser): string[] {
   const actions: string[] = [];
   if (EDITABLE_STATUSES.includes(status)) actions.push('edit');
+  if (DESIGNABLE_MATCH_STATUSES.includes(status)) actions.push('assign');
   if (status === 'SCHEDULED' && actor.role === 'ADMIN') actions.push('delete');
-  // 'confirm' lo ofrece feature/assignments, cuando existan las designaciones.
-  actions.push(...availableMatchActions(status).filter((action) => action !== 'confirm'));
+  actions.push(...availableMatchActions(status));
   return actions;
 }
 
@@ -71,6 +82,7 @@ export class MatchesService {
     private readonly teams: TeamsRepository,
     private readonly venues: VenuesRepository,
     private readonly categories: CategoriesRepository,
+    private readonly assignments: AssignmentsService,
   ) {}
 
   async list(query: ListMatchesQuery, actor: AuthUser) {
@@ -114,8 +126,18 @@ export class MatchesService {
     if (changes.venueId) await this.assertVenueExists(changes.venueId);
     if (changes.categoryId) await this.assertCategoryExists(changes.categoryId);
 
-    // Con designaciones (ASSIGNED), cambiar fecha o categoría obliga a revalidar la terna:
-    // lo añade feature/assignments.
+    // Con terna asignada, cambiar fecha, sede, categoría o equipos puede romper R1–R5 para algún
+    // árbitro: se revalida la terna entera con los datos nuevos y, si algo falla, no se cambia nada.
+    if (current.status === 'ASSIGNED' && touchesCrewRules(changes)) {
+      await this.assignments.assertCrewStillValid({
+        matchId: id,
+        kickoffAt: changes.kickoffAt ?? current.kickoffAt,
+        venueId: changes.venueId ?? current.venueId,
+        categoryId: changes.categoryId ?? current.categoryId,
+        homeTeamId: changes.homeTeamId ?? current.homeTeamId,
+        awayTeamId: changes.awayTeamId ?? current.awayTeamId,
+      });
+    }
     if (!(await this.matches.updateIfStatus(id, EDITABLE_STATUSES, changes))) {
       throw conflict('MATCH_NOT_EDITABLE', 'El partido cambió de estado mientras lo editabas.');
     }
@@ -126,6 +148,10 @@ export class MatchesService {
     const current = await this.require(id);
     if (current.status !== 'SCHEDULED') {
       throw conflict('MATCH_NOT_DELETABLE', 'Solo se puede eliminar un partido programado.');
+    }
+    // Las designaciones retiradas o rechazadas son historial: no se borran con el partido.
+    if (await this.assignments.hasAssignments(id)) {
+      throw conflict('MATCH_NOT_DELETABLE', 'El partido tiene designaciones registradas.');
     }
     if (!(await this.matches.deleteIfStatus(id, 'SCHEDULED'))) {
       throw conflict('MATCH_NOT_DELETABLE', 'El partido cambió de estado mientras se eliminaba.');
