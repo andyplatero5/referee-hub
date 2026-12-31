@@ -2,11 +2,13 @@ import { Route, Routes } from 'react-router';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MatchesPage } from './pages/MatchesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RefereesPage } from './pages/RefereesPage';
 import { TeamsPage } from './pages/TeamsPage';
 import { UsersPage } from './pages/UsersPage';
+import { VenuesPage } from './pages/VenuesPage';
 
 export function App() {
   return (
@@ -18,9 +20,11 @@ export function App() {
       <Route element={<ProtectedRoute roles={['ADMIN']} />}>
         <Route path="/admin/users" element={<UsersPage />} />
         <Route path="/admin/teams" element={<TeamsPage />} />
+        <Route path="/admin/venues" element={<VenuesPage />} />
       </Route>
       <Route element={<ProtectedRoute roles={['ADMIN', 'DESIGNATOR']} />}>
         <Route path="/referees" element={<RefereesPage />} />
+        <Route path="/matches" element={<MatchesPage />} />
       </Route>
       <Route element={<ProtectedRoute roles={['REFEREE']} />}>
         <Route path="/profile" element={<ProfilePage />} />

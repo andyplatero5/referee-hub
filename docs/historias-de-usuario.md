@@ -113,6 +113,8 @@ Como designador quiero crear partidos para poder designarles árbitros.
 
 - **Dado** datos válidos, **cuando** creo un partido, **entonces** queda `SCHEDULED`.
 - **Dado** el mismo equipo como local y visitante, **cuando** guardo, **entonces** se rechaza.
+- **Dado** una fecha y hora pasadas, **cuando** guardo o muevo un partido, **entonces** se rechaza (`MATCH_IN_PAST`).
+- **Dado** que escribo la hora de inicio, **cuando** elijo la sede, **entonces** se interpreta en la zona horaria de esa sede y se muestra así en la lista.
 - **Dado** un partido con designaciones, **cuando** intento eliminarlo, **entonces** recibo 409.
 - **Dado** un partido `FINISHED`, **cuando** intento cambiar su fecha, **entonces** recibo 409.
 
@@ -173,6 +175,7 @@ Como designador quiero cambiar el estado del partido durante el juego para refle
 - **Dado** un partido `SUSPENDED`, **cuando** lo reanudo, **entonces** vuelve a `IN_PROGRESS`; **cuando** lo finalizo con marcador parcial, **entonces** pasa a `FINISHED`.
 - **Dado** un partido `IN_PROGRESS`, **cuando** lo finalizo con marcador, **entonces** pasa a `FINISHED`.
 - **Dado** un partido `ASSIGNED`, **cuando** intento iniciarlo, **entonces** recibo 409.
+- **Dado** un partido `CONFIRMED` al que le faltan más de 30 minutos, **cuando** intento iniciarlo, **entonces** recibo 422 `MATCH_TOO_EARLY`.
 - **Dado** que soy árbitro, **cuando** intento iniciar o finalizar, **entonces** recibo 403.
 
 ---

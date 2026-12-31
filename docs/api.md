@@ -142,29 +142,45 @@ Códigos propios: `REFEREE_NOT_FOUND` y `REFEREE_PROFILE_NOT_FOUND` (404), `CATE
 | GET | `/categories` | 200 (cualquier usuario autenticado; de menor a mayor nivel) |
 | GET / POST | `/teams` | 200 (cualquier usuario autenticado; filtro `q`) / 201, 400, 403, 409 `TEAM_NAME_TAKEN` (POST solo A) |
 | GET / PATCH / DELETE | `/teams/:id` | 200 / 204, 404 `TEAM_NOT_FOUND`, 409 `RESOURCE_IN_USE` (equipo con conflictos declarados o, más adelante, con partidos). PATCH y DELETE solo A |
-| GET / POST | `/venues` | 200 / 201, 400, 403, 409 |
-| GET / PATCH / DELETE | `/venues/:id` | 200 / 204, 404, 409 |
+| GET / POST | `/venues` | 200 (cualquier usuario autenticado; filtro `q`) / 201, 400 (zona horaria IANA inválida), 403, 409 `VENUE_ALREADY_EXISTS` (mismo nombre en la misma ciudad; POST solo A) |
+| GET / PATCH / DELETE | `/venues/:id` | 200 / 204, 404 `VENUE_NOT_FOUND`, 409 `RESOURCE_IN_USE` (sede con partidos). PATCH y DELETE solo A |
 
 ## Matches — `/matches`
 
 | Método | Ruta | Descripción | Códigos |
 |---|---|---|---|
-| GET | `/matches` | Lista. Filtros: `status`, `categoryId`, `teamId`, `venueId`, `from`, `to`, `refereeId` | 200 |
-| POST | `/matches` | Crea (estado `SCHEDULED`) | 201, 400, 403, 409, 422 |
-| GET | `/matches/:id` | Detalle con terna | 200, 403, 404 |
-| PATCH | `/matches/:id` | Edita fecha, sede, categoría (solo `SCHEDULED`/`ASSIGNED`) | 200, 400, 404, 409 |
-| DELETE | `/matches/:id` | Solo `SCHEDULED` sin designaciones | 204, 404, 409 |
+| GET | `/matches` | Lista (A, D). Filtros: `status`, `categoryId`, `teamId` (local o visitante), `venueId`, `from` (incluido), `to` (excluido), `sort=kickoffAt:asc\|desc`. El filtro `refereeId` y la vista del árbitro llegan con `feature/assignments` | 200, 400, 403 |
+| POST | `/matches` | Crea (A, D). Estado `SCHEDULED`. `kickoffAt` debe ser futuro | 201, 400, 403, 404, 422 |
+| GET | `/matches/:id` | Detalle (A, D). La terna se añade con `feature/assignments` | 200, 400, 403, 404 |
+| PATCH | `/matches/:id` | Edita fecha, sede, categoría o equipos (A, D; solo `SCHEDULED`/`ASSIGNED`) | 200, 400, 403, 404, 409 `MATCH_NOT_EDITABLE`, 422 |
+| DELETE | `/matches/:id` | Solo `SCHEDULED` (solo A) | 204, 403, 404, 409 `MATCH_NOT_DELETABLE` |
 | POST | `/matches/:id/confirm` | `ASSIGNED → CONFIRMED` (R6) | 200, 404, 409, 422 |
-| POST | `/matches/:id/start` | `CONFIRMED → IN_PROGRESS` | 200, 409 |
-| POST | `/matches/:id/suspend` | `IN_PROGRESS → SUSPENDED` `{ reason }` (≥ 10 caracteres) | 200, 409, 422 |
-| POST | `/matches/:id/resume` | `SUSPENDED → IN_PROGRESS` | 200, 409 |
-| POST | `/matches/:id/finish` | `IN_PROGRESS` o `SUSPENDED → FINISHED` `{ homeScore, awayScore }` | 200, 400, 409 |
+| POST | `/matches/:id/start` | `CONFIRMED → IN_PROGRESS`, desde 30 minutos antes del inicio | 200, 403, 404, 409, 422 `MATCH_TOO_EARLY` |
+| POST | `/matches/:id/suspend` | `IN_PROGRESS → SUSPENDED` `{ reason }` (≥ 10 caracteres) | 200, 400, 403, 404, 409 |
+| POST | `/matches/:id/resume` | `SUSPENDED → IN_PROGRESS` (el motivo de la suspensión se limpia) | 200, 403, 404, 409 |
+| POST | `/matches/:id/finish` | `IN_PROGRESS` o `SUSPENDED → FINISHED` `{ homeScore, awayScore }` (enteros de 0 a 99) | 200, 400, 403, 404, 409 |
 
 ```json
 // POST /matches
 { "homeTeamId": "…", "awayTeamId": "…", "venueId": "…", "categoryId": 2, "kickoffAt": "2026-11-15T18:00:00Z" }
 // 422 si homeTeamId == awayTeamId (code SAME_TEAM)
 ```
+
+`kickoffAt` es un instante ISO 8601 **con zona** (`Z` o desfase, p. ej. `+02:00`); la API lo guarda y devuelve en UTC. Sin zona responde 400. La interfaz muestra la hora en la zona horaria de la **sede**.
+
+**Respuesta de un partido:** `homeTeam`, `awayTeam`, `venue { id, name, city, timezone }`, `category`, `kickoffAt`, `status`, `homeScore`, `awayScore`, `suspensionReason` y **`allowedActions`**. Ese arreglo lo calcula el servidor según el estado y el rol (`edit`, `delete`, `start`, `suspend`, `resume`, `finish`) y es lo que la interfaz usa para mostrar botones, así no duplica la máquina de estados. El servidor valida igualmente cada acción.
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `SAME_TEAM` | 422 | Local y visitante son el mismo equipo |
+| `MATCH_IN_PAST` | 422 | `kickoffAt` no es futuro (al crear o al editarlo) |
+| `MATCH_TOO_EARLY` | 422 | `start` con más de 30 minutos de anticipación |
+| `INVALID_STATE_TRANSITION` | 409 | La acción no aplica al estado actual; `details` trae `action`, `from` y `to` |
+| `MATCH_NOT_EDITABLE` | 409 | Editar un partido que no está `SCHEDULED` ni `ASSIGNED` |
+| `MATCH_NOT_DELETABLE` | 409 | Eliminar un partido que no está `SCHEDULED` |
+| `MATCH_NOT_FOUND`, `VENUE_NOT_FOUND`, `TEAM_NOT_FOUND`, `CATEGORY_NOT_FOUND` | 404 | El recurso no existe |
+
+Cada acción valida desde qué estados es válida (`start` solo desde `CONFIRMED`, `resume` solo desde `SUSPENDED`, `finish` desde `IN_PROGRESS` o `SUSPENDED`), no solo que la transición exista: así `finish` no puede reabrir un informe (R10) ni `resume` saltarse el inicio. Dos acciones simultáneas sobre el mismo partido: una gana y la otra recibe 409.
 Las transiciones son **acciones explícitas** (`/confirm`, `/start`, `/suspend`, `/resume`, `/finish`), no un `PATCH status` libre. Así cada una tiene su regla y su prueba. `/start`, `/suspend`, `/resume` y `/finish` las ejecutan **designador o administrador** (un árbitro recibe 403).
 
 ## Availability — `/referees/:id/availability`

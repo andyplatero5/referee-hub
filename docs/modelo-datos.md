@@ -232,10 +232,12 @@ Solo un `users.role = REFEREE` puede tener perfil (validado en el servicio). Ín
 | Columna | Tipo | Restricciones |
 |---|---|---|
 | id | uuid | PK |
-| name | text | NOT NULL |
-| city | text | NOT NULL |
-| timezone | text | NOT NULL (IANA) |
+| name | text | NOT NULL, CHECK (length(trim(name)) > 0) |
+| city | text | NOT NULL, CHECK (length(trim(city)) > 0) |
+| timezone | text | NOT NULL; identificador IANA válido (lo valida el servicio) |
 | | | UNIQUE (name, city) |
+
+La zona horaria define "el día del partido" para la disponibilidad (R1) y la vigencia de la licencia (R3). Hay sedes en zonas con horario de verano (`America/Santiago`) para probar los casos de borde.
 
 ### matches
 | Columna | Tipo | Restricciones |
@@ -249,7 +251,9 @@ Solo un `users.role = REFEREE` puede tener perfil (validado en el servicio). Ín
 | suspension_reason | text | NULL; obligatorio si `status = SUSPENDED` (CHECK) |
 | home_score, away_score | smallint | NULL, CHECK (>= 0), ambos NULL o ambos NOT NULL |
 
-Índices: `(kickoff_at)`, `(status, kickoff_at)`, `(category_id)`.
+Índices: `(kickoff_at)`, `(status, kickoff_at)`, `(category_id)`, `(home_team_id)`, `(away_team_id)`. Las claves foráneas son RESTRICT: un equipo, sede o categoría con partidos no se puede eliminar (`409 RESOURCE_IN_USE`).
+
+El motivo de la suspensión se limpia al reanudar y se conserva si el partido termina suspendido. Que el kickoff sea futuro al crear o editar lo valida el servicio, no la BD (los partidos pasados del seed existen).
 
 ### availability
 | Columna | Tipo | Restricciones |

@@ -11,9 +11,11 @@ import { env } from './config';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
+import { MatchesModule } from './modules/matches/matches.module';
 import { RefereesModule } from './modules/referees/referees.module';
 import { TeamsModule } from './modules/teams/teams.module';
 import { UsersModule } from './modules/users/users.module';
+import { VenuesModule } from './modules/venues/venues.module';
 
 @Module({
   imports: [
@@ -43,6 +45,8 @@ import { UsersModule } from './modules/users/users.module';
     CategoriesModule,
     TeamsModule,
     RefereesModule,
+    VenuesModule,
+    MatchesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

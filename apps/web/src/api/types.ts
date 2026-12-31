@@ -37,3 +37,34 @@ export interface Paged<T> {
   data: T[];
   meta: { page: number; pageSize: number; total: number; totalPages: number };
 }
+
+export interface Venue {
+  id: string;
+  name: string;
+  city: string;
+  timezone: string;
+}
+
+export type MatchStatus =
+  | 'SCHEDULED'
+  | 'ASSIGNED'
+  | 'CONFIRMED'
+  | 'IN_PROGRESS'
+  | 'SUSPENDED'
+  | 'FINISHED'
+  | 'REPORT_SUBMITTED';
+
+export interface Match {
+  id: string;
+  homeTeam: { id: string; name: string };
+  awayTeam: { id: string; name: string };
+  venue: Venue;
+  category: Category;
+  kickoffAt: string;
+  status: MatchStatus;
+  homeScore: number | null;
+  awayScore: number | null;
+  suspensionReason: string | null;
+  /** Qué puede hacer este usuario ahora con el partido; lo calcula el servidor. */
+  allowedActions: string[];
+}
