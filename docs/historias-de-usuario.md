@@ -52,8 +52,11 @@ Como árbitro quiero marcar los días en que puedo o no dirigir para que me desi
 
 - **Dado** un día futuro, **cuando** lo marco como disponible, **entonces** queda guardado y visible en mi calendario.
 - **Dado** un día ya marcado, **cuando** lo vuelvo a marcar con otro valor, **entonces** se actualiza (no se duplica).
-- **Dado** un día pasado, **cuando** intento marcarlo, **entonces** el sistema lo rechaza.
-- **Dado** un día en que ya tengo una designación activa, **cuando** lo marco como no disponible, **entonces** se guarda y el designador recibe una notificación.
+- **Dado** un día pasado, **cuando** intento marcarlo o quitarlo, **entonces** el sistema lo rechaza (422 `AVAILABILITY_DATE_IN_PAST`).
+- **Dado** un día a más de 90 días, **cuando** intento marcarlo, **entonces** el sistema lo rechaza (422 `AVAILABILITY_DATE_TOO_FAR`).
+- **Dado** un día marcado, **cuando** lo quito, **entonces** vuelve a "sin declarar", que cuenta como no disponible.
+- **Dado** que soy designador o administrador, **cuando** consulto la disponibilidad de un árbitro, **entonces** la veo pero no puedo modificarla.
+- **Dado** un día en que ya tengo una designación activa, **cuando** lo marco como no disponible, **entonces** se guarda y el designador recibe una notificación. *(La notificación llega con `feature/assignments`; en `feature/availability` solo se guarda el dato.)*
 
 ### HU-012 · Declarar conflicto de interés *(referees)*
 Como árbitro quiero declarar equipos con los que tengo conflicto para no ser designado en sus partidos.

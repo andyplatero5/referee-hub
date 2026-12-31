@@ -96,6 +96,8 @@ erDiagram
         date date
         boolean is_available
         text note
+        timestamptz created_at
+        timestamptz updated_at
     }
     referee_conflicts {
         uuid id PK
@@ -262,8 +264,12 @@ El motivo de la suspensión se limpia al reanudar y se conserva si el partido te
 | referee_id | uuid | NOT NULL, FK → referees ON DELETE CASCADE |
 | date | date | NOT NULL |
 | is_available | boolean | NOT NULL |
-| note | text | NULL |
+| note | text | NULL, CHECK (note IS NULL OR (length(trim(note)) > 0 AND length(note) <= 200)) |
+| created_at | timestamptz | NOT NULL, DEFAULT now() |
+| updated_at | timestamptz | NOT NULL |
 | | | **UNIQUE (referee_id, date)** |
+
+Un registro por árbitro y día, por **día completo** (sin franjas). Sin registro equivale a no disponible. Que la fecha esté entre hoy y hoy + 90 días lo valida el servicio, no la BD, para que el seed y el historial puedan guardar días pasados. El `CHECK` de `note` impide guardar notas vacías (el servicio las convierte en `NULL`).
 
 ### referee_conflicts
 | Columna | Tipo | Restricciones |

@@ -185,11 +185,42 @@ Las transiciones son **acciones explícitas** (`/confirm`, `/start`, `/suspend`,
 
 ## Availability — `/referees/:id/availability`
 
+Disponibilidad **por día completo** (sin franjas): un registro por árbitro y fecha. **Sin registro equivale a no disponible**: R1 exige un registro con `isAvailable = true`. `:id` es el id del perfil de árbitro (`GET /referees/me`) y `:date` una fecha real `YYYY-MM-DD`.
+
 | Método | Ruta | Descripción | Códigos |
 |---|---|---|---|
-| GET | `/referees/:id/availability` | Filtros: `from`, `to` | 200, 403 |
-| PUT | `/referees/:id/availability/:date` | Crea o reemplaza `{ isAvailable, note }` (idempotente) | 200, 201, 400, 403, 422 (fecha pasada) |
-| DELETE | `/referees/:id/availability/:date` | Borra el registro | 204, 404 |
+| GET | `/referees/:id/availability` | Lista ordenada por fecha. Filtros `from` y `to` (`YYYY-MM-DD`, ambos incluidos). Lee A, D y el propio árbitro | 200, 400, 401, 404 |
+| PUT | `/referees/:id/availability/:date` | Crea (201) o reemplaza (200) `{ isAvailable, note? }`. Idempotente. **Solo el árbitro dueño** (A y D reciben 403) | 200, 201, 400, 401, 403, 404, 422 |
+| DELETE | `/referees/:id/availability/:date` | Borra el registro. Solo el árbitro dueño | 204, 400, 401, 403, 404, 422 |
+
+```json
+// PUT /referees/:id/availability/2027-01-15
+{ "isAvailable": true, "note": "Solo por la tarde" }
+// 200 / 201
+{ "date": "2027-01-15", "isAvailable": true, "note": "Solo por la tarde", "updatedAt": "…" }
+
+// GET → 200
+{
+  "data": [ { "date": "2027-01-15", "isAvailable": true, "note": "Solo por la tarde", "updatedAt": "…" } ],
+  "meta": { "writableFrom": "2026-12-31", "writableTo": "2027-03-31" }
+}
+```
+
+`meta.writableFrom` y `meta.writableTo` son la ventana en la que hoy se puede escribir (hoy y hoy + 90 días, en UTC). La calcula el servidor y la interfaz la usa para dibujar el calendario, sin repetir la regla.
+
+- `note` es opcional (máximo 200 caracteres). Como `PUT` **reemplaza** el registro, omitir `note` la borra.
+- **Rango permitido para escribir o borrar:** desde **hoy** hasta **hoy + 90 días**, ambos incluidos. "Hoy" es la fecha en **UTC**, igual que la vigencia de la licencia (R3). Límite conocido: por la tarde en El Salvador (UTC-6) ya es "mañana" en UTC, así que el día local de hoy puede rechazarse como pasado.
+- Los días pasados **no se modifican ni se borran** (son historial), pero `GET` los devuelve.
+- Un árbitro que pide la disponibilidad de otro recibe 404 `REFEREE_NOT_FOUND`, igual que con su perfil.
+- Pendiente para `feature/assignments`: al quitar o cambiar a "no disponible" un día con designación activa, notificar al designador (HU-011).
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `AVAILABILITY_DATE_IN_PAST` | 422 | `PUT` o `DELETE` sobre una fecha anterior a hoy (UTC) |
+| `AVAILABILITY_DATE_TOO_FAR` | 422 | `PUT` sobre una fecha a más de 90 días de hoy |
+| `AVAILABILITY_NOT_FOUND` | 404 | `DELETE` de un día sin registro |
+| `REFEREE_NOT_FOUND` | 404 | El árbitro no existe, o es de otra persona y quien llama es árbitro |
+| `VALIDATION_ERROR` | 400 | Fecha con formato o calendario inválido (`2027-02-30`), `isAvailable` ausente o no booleano, `note` de más de 200 caracteres, `from` posterior a `to` |
 
 ## Assignments
 

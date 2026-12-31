@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { HttpStatus } from '@nestjs/common';
 import type { AuthUser } from '../../common/auth/auth.types';
+import { DAY_MS, toDate, toIsoDate, todayUtc } from '../../common/dates';
 import { conflict, DomainError, forbidden, notFound } from '../../common/errors/domain-error';
 import { pageMeta } from '../../common/pagination';
 import { CategoriesRepository } from '../categories/categories.repository';
@@ -21,16 +22,10 @@ import type {
 
 /** Avisa que la licencia está por vencer cuando faltan menos de estos días. */
 const LICENSE_WARNING_DAYS = 30;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type LicenseStatus = 'VALID' | 'EXPIRING' | 'EXPIRED';
 
 const refereeNotFound = () => notFound('REFEREE_NOT_FOUND', 'El árbitro no existe.');
-const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
-const toIsoDate = (date: Date) => date.toISOString().slice(0, 10);
-
-/** Hoy como fecha UTC sin hora. */
-const todayUtc = (): Date => toDate(toIsoDate(new Date()));
 
 /**
  * Estado de la licencia. Una licencia sigue vigente todo el día de su vencimiento
@@ -184,7 +179,7 @@ export class RefereesService {
    * Autorización por recurso: un árbitro solo accede a su propio perfil. Para él, el
    * perfil de otro árbitro responde igual que uno inexistente (404), sin revelar que existe.
    */
-  private async getAccessible(id: string, actor: AuthUser): Promise<RefereeWithRelations> {
+  async getAccessible(id: string, actor: AuthUser): Promise<RefereeWithRelations> {
     const referee = await this.referees.findById(id);
     if (!referee) throw refereeNotFound();
     if (actor.role === 'REFEREE' && referee.userId !== actor.id) throw refereeNotFound();

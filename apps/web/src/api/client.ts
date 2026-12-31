@@ -48,7 +48,7 @@ export function refreshSession(): Promise<boolean> {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** false para login/refresh: no se manda token ni se reintenta tras un 401. */
   auth?: boolean;
@@ -97,6 +97,8 @@ export const errorMessage = (error: unknown): string =>
 export const apiGet = <T>(path: string) => apiRequest<T>(path);
 export const apiPost = <T>(path: string, body?: unknown, auth = true) =>
   apiRequest<T>(path, { method: 'POST', body, auth });
+export const apiPut = <T>(path: string, body: unknown) =>
+  apiRequest<T>(path, { method: 'PUT', body });
 export const apiPatch = <T>(path: string, body: unknown) =>
   apiRequest<T>(path, { method: 'PATCH', body });
 export const apiDelete = (path: string) => apiRequest<void>(path, { method: 'DELETE' });

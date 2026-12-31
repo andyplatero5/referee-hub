@@ -9,6 +9,7 @@ import { PrismaModule } from './common/prisma/prisma.module';
 import { SecurityModule } from './common/security/security.module';
 import { env } from './config';
 import { AuthModule } from './modules/auth/auth.module';
+import { AvailabilityModule } from './modules/availability/availability.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
 import { MatchesModule } from './modules/matches/matches.module';
@@ -45,6 +46,7 @@ import { VenuesModule } from './modules/venues/venues.module';
     CategoriesModule,
     TeamsModule,
     RefereesModule,
+    AvailabilityModule,
     VenuesModule,
     MatchesModule,
   ],

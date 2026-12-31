@@ -430,6 +430,7 @@ export function RefereesPage() {
             <th scope="col">Licencia</th>
             <th scope="col">Vigencia</th>
             <th scope="col">Estado</th>
+            <th scope="col">Disponibilidad</th>
             {isAdmin && (
               <th scope="col">
                 <span className="sr-only">Acciones</span>
@@ -446,6 +447,15 @@ export function RefereesPage() {
               <td>{referee.licenseExpiresOn}</td>
               <td data-testid={`referee-status-${referee.email}`}>
                 {STATUS_LABELS[referee.licenseStatus]}
+              </td>
+              <td>
+                <Link
+                  to={`/referees/${referee.id}/availability`}
+                  data-testid={`referee-availability-${referee.email}`}
+                  className="text-green-700 underline"
+                >
+                  Ver
+                </Link>
               </td>
               {isAdmin && (
                 <td>

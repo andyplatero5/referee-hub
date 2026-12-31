@@ -26,7 +26,10 @@ const NAV_LINKS: Record<Role, NavLink[]> = {
     { to: '/matches', label: 'Partidos', testId: 'nav-matches' },
     { to: '/referees', label: 'Árbitros', testId: 'nav-referees' },
   ],
-  REFEREE: [{ to: '/profile', label: 'Mi perfil', testId: 'nav-profile' }],
+  REFEREE: [
+    { to: '/profile', label: 'Mi perfil', testId: 'nav-profile' },
+    { to: '/availability', label: 'Mi disponibilidad', testId: 'nav-availability' },
+  ],
 };
 
 export function HomePage() {
