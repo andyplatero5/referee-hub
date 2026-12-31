@@ -114,8 +114,10 @@ erDiagram
         enum rejection_reason_code "ILLNESS|INJURY|PERSONAL|WORK|TRAVEL|OTHER"
         text rejection_comment
         enum previous_status "PENDING|ACCEPTED"
+        text decision_comment
         uuid assigned_by FK
         timestamptz responded_at
+        timestamptz updated_at
         timestamptz created_at
     }
     match_reports {
@@ -286,15 +288,17 @@ Un registro por árbitro y día, por **día completo** (sin franjas). Sin regist
 | Columna | Tipo | Restricciones |
 |---|---|---|
 | id | uuid | PK |
-| match_id | uuid | NOT NULL, FK → matches ON DELETE CASCADE |
+| match_id | uuid | NOT NULL, FK → matches **ON DELETE RESTRICT** (una designación es historial: un partido con designaciones no se borra) |
 | referee_id | uuid | NOT NULL, FK → referees |
-| role | enum | NOT NULL |
-| status | enum | NOT NULL, default `PENDING` |
-| rejection_reason_code | enum | NULL; obligatorio si `status IN ('REJECTED','REJECTION_REQUESTED')` (CHECK) |
-| rejection_comment | text | CHECK (status NOT IN ('REJECTED','REJECTION_REQUESTED') OR length(trim(rejection_comment)) >= 10) |
-| previous_status | enum | NULL; estado al que vuelve si el admin deniega el rechazo (`PENDING` o `ACCEPTED`) |
+| role | enum `AssignmentRole` | NOT NULL: `CENTER`, `ASSISTANT_1`, `ASSISTANT_2`, `FOURTH` |
+| status | enum `AssignmentStatus` | NOT NULL, default `PENDING` |
+| rejection_reason_code | enum `RejectionReason` | NULL; obligatorio si `status IN ('REJECTED','REJECTION_REQUESTED')` (CHECK) |
+| rejection_comment | text | CHECK (status NOT IN ('REJECTED','REJECTION_REQUESTED') OR length(trim(rejection_comment)) >= 10). Si el admin deniega, se conserva como historial |
+| previous_status | enum | NULL; estado al que vuelve si el admin deniega el rechazo (CHECK: solo `PENDING` o `ACCEPTED`, y obligatorio si `status = 'REJECTION_REQUESTED'`) |
+| decision_comment | text | NULL; motivo con el que el admin denegó un rechazo tardío (≥ 10 caracteres, lo valida el servicio) |
 | assigned_by | uuid | NOT NULL, FK → users |
 | responded_at | timestamptz | NULL |
+| created_at, updated_at | timestamptz | NOT NULL |
 
 Restricciones clave, como **índices únicos parciales** (solo cuentan las asignaciones activas, `status IN ('PENDING','ACCEPTED','REJECTION_REQUESTED')`), para que un rol rechazado se pueda reasignar:
 

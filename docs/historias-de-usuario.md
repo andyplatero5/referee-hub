@@ -69,7 +69,7 @@ Como árbitro quiero declarar equipos con los que tengo conflicto para no ser de
 Como árbitro quiero ver mis designaciones para saber dónde y cuándo debo presentarme.
 
 - **Dado** que tengo designaciones, **cuando** abro "Mis designaciones", **entonces** veo solo las mías con rol, fecha en la hora local de la sede, sede y estado.
-- **Dado** designaciones de otros árbitros, **cuando** intento abrirlas por URL, **entonces** recibo 403/404.
+- **Dado** designaciones de otros árbitros, **cuando** intento verlas (`GET /assignments?refereeId=` de otro o la terna de un partido donde no estoy), **entonces** recibo 404; si intento aceptarlas o rechazarlas, 403.
 - **Dado** el filtro "pendientes", **cuando** lo aplico, **entonces** veo únicamente las que esperan mi respuesta.
 
 ### HU-014 · Aceptar una designación (R8)
@@ -141,7 +141,7 @@ Como designador quiero asignar un árbitro a un rol de un partido para completar
 ### HU-023 · Ver árbitros elegibles
 Como designador quiero ver quiénes están disponibles y cumplen las reglas para no probar a ciegas.
 
-- **Dado** un partido, **cuando** abro el selector de árbitros, **entonces** veo la lista con disponibilidad, categoría y vigencia de licencia, y los no elegibles aparecen deshabilitados con el motivo ⚠️.
+- **Dado** un partido, **cuando** abro el selector de árbitros, **entonces** veo la lista con disponibilidad, categoría y vigencia de licencia, y los no elegibles aparecen deshabilitados con el motivo (los mismos códigos que devuelve el servidor al designar).
 - **Nota:** el backend sigue validando; el frontend solo muestra lo que devuelve el servidor.
 
 ### HU-024 · Retirar una designación

@@ -43,7 +43,7 @@ Debe existir un registro de disponibilidad del árbitro para la fecha del partid
 | ❌ Negativo | Registro con `is_available = false` | 422 |
 | Borde | Partido a las 23:30 hora local, que es el día siguiente en UTC | Se evalúa con el día **local de la sede** |
 | Borde | Árbitro "disponible por la mañana" y partido a las 16:00 | No existe la franja: la disponibilidad es **por día completo** |
-| Borde | El árbitro quita su disponibilidad **después** de ser designado | La designación existente no se cancela; se notifica al designador (se implementa con `feature/assignments`) |
+| Borde | El árbitro quita su disponibilidad **después** de ser designado | La designación existente no se cancela; se notifica al designador (la notificación llega con `feature/notifications`) |
 
 **Cómo se declara la disponibilidad** (`feature/availability`, detalle en `docs/api.md`):
 
@@ -202,7 +202,9 @@ Solo el **árbitro designado** puede responder. **Aceptar** solo desde `PENDING`
 | ❌ Negativo | Un designador (no admin) intenta aprobar o denegar | 403 |
 | Borde | Un árbitro que ya aceptó quiere retirarse | Permitido, con la misma regla de 24 h, código de motivo y comentario |
 | Borde | Aceptar cuando el partido ya está `IN_PROGRESS` | 409 |
-| Borde | Reasignar el mismo rol al que rechazó | Se permite, ⚠️ salvo que quieras bloquearlo |
+| ❌ Negativo | Designar de nuevo, en el **mismo partido**, a quien lo rechazó (`REJECTED`) | 409 `REFEREE_ALREADY_REJECTED` (decisión: se bloquea, en cualquier rol) |
+| Borde | Designar en el mismo partido a alguien que fue **retirado** por el designador (`CANCELLED`) | Se permite: no rechazó, solo se le retiró |
+| Borde | Quien rechazó un partido, designado en **otro** partido | Se permite |
 
 ## R9. Solo el árbitro central envía el informe, tras finalizar
 
@@ -242,11 +244,35 @@ Con el informe en `SUBMITTED` no se pueden crear, editar ni eliminar sus eventos
 
 Para respuestas predecibles (y tests deterministas), el servicio valida en este orden y devuelve el **primer** error:
 
-1. Existencia de partido y árbitro (404)
-2. Estado del partido permite designar (R7, 409)
-3. Rol libre (`UNIQUE(match_id, role)`, 409)
-4. Licencia (R3)
-5. Categoría (R5)
-6. Conflicto de interés (R4)
-7. Disponibilidad (R1)
-8. Traslape (R2)
+1. Existencia de partido y árbitro (404 `MATCH_NOT_FOUND`, `REFEREE_NOT_FOUND`)
+2. Estado del partido permite designar: solo `SCHEDULED` o `ASSIGNED` (R7, 409 `INVALID_STATE_TRANSITION`)
+3. Rol libre (`UNIQUE(match_id, role)`, 409 `ROLE_ALREADY_TAKEN`)
+4. El árbitro no ocupa ya otro rol del partido (409 `REFEREE_ALREADY_IN_MATCH`)
+5. El árbitro no rechazó antes este partido (409 `REFEREE_ALREADY_REJECTED`, R8)
+6. Licencia (R3)
+7. Categoría (R5)
+8. Conflicto de interés (R4)
+9. Disponibilidad (R1)
+10. Traslape (R2)
+
+La **lista de elegibles** (`GET /matches/:id/eligible-referees`, HU-023) usa exactamente las mismas comprobaciones, pero en vez de detenerse en la primera devuelve **todas** las violaciones de cada árbitro, con sus códigos. Así el selector del designador no repite ninguna regla.
+
+**Concurrencia:** designar corre en una transacción `SERIALIZABLE` con hasta 3 reintentos. Si dos designadores reservan a la vez al mismo árbitro o el mismo rol, uno gana y el otro recibe 409 (`ROLE_ALREADY_TAKEN`, `REFEREE_ALREADY_IN_MATCH` o `ASSIGNMENT_OVERLAP`); si los reintentos se agotan, 409 `CONCURRENT_MODIFICATION`.
+
+## Cómo mueven las designaciones el estado del partido
+
+| Acción | Efecto en el partido |
+|---|---|
+| Primera designación activa | `SCHEDULED → ASSIGNED` |
+| Confirmar (`POST /matches/:id/confirm`) | `ASSIGNED → CONFIRMED`. Primero se comprueba el estado (409) y luego la terna: los 4 roles con designación `ACCEPTED` (422 `CREW_INCOMPLETE`). Una `PENDING` o `REJECTION_REQUESTED` no cuenta |
+| Retirar, rechazar (inmediato o tardío aprobado) o solicitar un rechazo tardío con el partido `CONFIRMED` | `CONFIRMED → ASSIGNED` |
+| Se quedan **sin** designaciones activas | `ASSIGNED → SCHEDULED` |
+| Denegar un rechazo tardío | El partido no cambia (queda `ASSIGNED`; hay que volver a confirmar) |
+
+Aceptar, rechazar, retirar o designar con el partido en `IN_PROGRESS` o posterior → 409.
+
+## Editar un partido que ya tiene terna
+
+Al cambiar `kickoffAt`, `venueId`, `categoryId`, `homeTeamId` o `awayTeamId` de un partido `ASSIGNED` se **revalida la terna completa** (R1 a R5, y R2 contra los demás partidos de cada árbitro) con los datos nuevos. Si alguna designación activa deja de cumplir, no se cambia nada y se devuelve el mismo código que al designar (por ejemplo 422 `REFEREE_NOT_AVAILABLE`), con `details: [{ assignmentId, refereeId }]`. Se amplía a todos estos campos porque mover la fecha puede romper R1, R2 y R3, no solo la categoría.
+
+Un partido con **cualquier** designación registrada (incluidas `REJECTED` y `CANCELLED`) no se puede eliminar (409 `MATCH_NOT_DELETABLE`): son historial.
