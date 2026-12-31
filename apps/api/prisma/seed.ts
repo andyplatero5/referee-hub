@@ -145,6 +145,29 @@ const MATCHES: SeedMatch[] = [
   },
 ];
 
+// Disponibilidad por día completo, en días relativos a la fecha base (0 = hoy, negativo = historial).
+// Sin registro equivale a no disponible. Incluye los bordes: hoy, un día pasado y el día 90.
+interface SeedAvailability {
+  referee: number;
+  day: number;
+  isAvailable: boolean;
+  note?: string;
+}
+const free = (referee: number, days: number[]): SeedAvailability[] =>
+  days.map((day) => ({ referee, day, isAvailable: true }));
+const AVAILABILITY: SeedAvailability[] = [
+  ...free(1, [1, 2, 3, 7, 8, 14]),
+  { referee: 1, day: 4, isAvailable: false, note: 'Viaje de trabajo.' },
+  { referee: 1, day: -3, isAvailable: true }, // historial
+  ...free(2, [1, 2, 3, 4, 5]),
+  ...free(4, [2, 3, 10]),
+  { referee: 5, day: 1, isAvailable: false },
+  { referee: 6, day: 90, isAvailable: true, note: 'Último día que se puede declarar.' },
+  ...free(7, [1, 2]),
+  ...free(9, [0]), // hoy
+  ...free(11, [0, 1, 2, 3, 4, 5, 6]),
+];
+
 const baseDate = (): Date => {
   const raw = process.env.SEED_BASE_DATE ?? new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw new Error('SEED_BASE_DATE debe ser YYYY-MM-DD.');
@@ -216,6 +239,17 @@ async function main(): Promise<void> {
       });
     }
 
+    for (const item of AVAILABILITY) {
+      const refereeId = uuid('3', item.referee);
+      const date = addDays(base, item.day);
+      const data = { isAvailable: item.isAvailable, note: item.note ?? null };
+      await prisma.availability.upsert({
+        where: { refereeId_date: { refereeId, date } },
+        create: { refereeId, date, ...data },
+        update: data,
+      });
+    }
+
     for (const venue of VENUES) {
       const { n, ...data } = venue;
       await prisma.venue.upsert({
@@ -248,7 +282,7 @@ async function main(): Promise<void> {
     console.log(
       `Seed listo: ${STAFF.length + refereeUsers.length} usuarios, ${TEAMS.length} equipos, ` +
         `${VENUES.length} sedes, ${MATCHES.length} partidos, ${REFEREES.length} árbitros, ` +
-        `${CONFLICTS.length} conflictos (fecha base ${base.toISOString().slice(0, 10)}).`,
+        `${CONFLICTS.length} conflictos, ${AVAILABILITY.length} días de disponibilidad (fecha base ${base.toISOString().slice(0, 10)}).`,
     );
   } finally {
     await prisma.$disconnect();

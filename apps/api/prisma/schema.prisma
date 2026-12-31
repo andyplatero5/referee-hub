@@ -89,12 +89,29 @@ model Referee {
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user      User              @relation(fields: [userId], references: [id], onDelete: Restrict)
-  category  Category          @relation(fields: [categoryId], references: [id])
-  conflicts RefereeConflict[]
+  user         User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  category     Category          @relation(fields: [categoryId], references: [id])
+  conflicts    RefereeConflict[]
+  availability Availability[]
 
   @@index([categoryId])
   @@map("referees")
+}
+
+// Un registro por árbitro y día completo. Sin registro equivale a no disponible (R1).
+model Availability {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  refereeId   String   @map("referee_id") @db.Uuid
+  date        DateTime @db.Date
+  isAvailable Boolean  @map("is_available")
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  referee Referee @relation(fields: [refereeId], references: [id], onDelete: Cascade)
+
+  @@unique([refereeId, date])
+  @@map("availability")
 }
 
 model RefereeConflict {

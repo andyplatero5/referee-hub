@@ -10,6 +10,6 @@ import { RefereesService } from './referees.service';
   imports: [UsersModule, CategoriesModule, TeamsModule],
   controllers: [RefereesController],
   providers: [RefereesService, RefereesRepository],
-  exports: [RefereesRepository],
+  exports: [RefereesRepository, RefereesService],
 })
 export class RefereesModule {}
